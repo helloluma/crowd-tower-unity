@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- the page talks to nothing but the folder it came from -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<title>{{{ PRODUCT_NAME }}}</title>
+<style>
+  :root { --control: rgb(255 255 255 / 0.76); --control-over: rgb(255 255 255 / 0.9); --control-solid: #fff; --ink: #1f2a3a; --ink-dim: rgb(31 42 58 / 0.42); --focus: #0a56c2;
+          --lift: 0 1px 2px rgb(18 26 38 / 0.12), 0 8px 24px rgb(18 26 38 / 0.2); }
+  @media (prefers-color-scheme: dark) {
+    :root { --control: rgb(22 28 38 / 0.78); --control-over: rgb(22 28 38 / 0.92); --control-solid: #161c26; --ink: #f1f4f8; --ink-dim: rgb(241 244 248 / 0.42); --focus: #9cc8ff;
+            --lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.4); }
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #aebfcd; }
+  canvas { display: block; width: 100vw; height: 100dvh; cursor: grab; touch-action: none; outline-offset: -3px; }
+  canvas:active { cursor: grabbing; }
+  .wall canvas { cursor: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.75rem; color: #1f2a3a; font: 600 0.9375rem/1.35 system-ui, sans-serif; text-align: center; padding: 1.5rem; }
+  #loading[hidden] { display: none; }
+  #track { width: 12rem; height: 0.375rem; border-radius: 1rem; background: rgb(31 42 58 / 0.16); overflow: hidden; }
+  #bar { height: 100%; border-radius: inherit; background: #1f2a3a; transform-origin: left; transform: scaleX(0); transition: transform 160ms ease-out; }
+  /* The one control: back to the opening view. Always on the page once the tower is up, in the corner clear of the plaza; its words dim
+     while the view is already there. */
+  #reset { position: fixed; right: max(1.5rem, env(safe-area-inset-right)); bottom: max(1.5rem, env(safe-area-inset-bottom)); min-height: 2.75rem; padding: 0 1.25rem;
+           border: 0; border-radius: 2rem; background: var(--control); color: var(--ink); box-shadow: var(--lift);
+           -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+           font: 600 0.9375rem/1.2 system-ui, sans-serif; font-optical-sizing: auto; letter-spacing: 0; cursor: pointer; touch-action: manipulation;
+           -webkit-tap-highlight-color: transparent;
+           transition: opacity 200ms cubic-bezier(.23, 1, .32, 1), transform 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out, display 200ms allow-discrete; }
+  @starting-style { #reset { opacity: 0; transform: scale(.96); } }
+  #reset[hidden] { display: none; opacity: 0; transform: scale(.96); }
+  #reset:disabled { color: var(--ink-dim); cursor: default; }
+  #reset:enabled:active { transform: scale(.97); }
+  #reset:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  @media (hover: hover) and (pointer: fine) { #reset:enabled:hover { background: var(--control-over); } }
+  .wall #reset { display: none; }
+  @media (prefers-reduced-transparency: reduce) { #reset { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--control-solid); } }
+  @media (prefers-contrast: more) { #reset { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--control-solid); box-shadow: 0 0 0 2px var(--ink); } }
+  @media (prefers-reduced-motion: reduce) {
+    #bar { transition: none; }
+    #reset { transition: opacity 200ms ease-out, color 140ms ease-out, display 200ms allow-discrete; }
+    #reset[hidden], #reset:enabled:active { transform: none; }
+    @starting-style { #reset { transform: none; } }
+  }
+  @media (prefers-contrast: more) { #loading { color: #000; } #bar { background: #000; } #track { background: rgb(0 0 0 / 0.3); } }
+</style>
+</head>
+<body>
+<canvas id="scene" tabindex="0" role="img" aria-label="A tower full of people walking its floors, in a city. Drag to go round the tower, right-drag or use the arrow keys to slide the view, scroll or press plus and minus to move in and out. Click a person and they wave. Press R to go back to the opening view."></canvas>
+<button id="reset" type="button" hidden disabled>Reset view</button>
+<div id="loading" role="status"><span id="note">Loading the tower</span><div id="track"><div id="bar"></div></div></div>
+<script src="Build/{{{ LOADER_FILENAME }}}"></script>
+<script>
+  const canvas = document.getElementById('scene'), loading = document.getElementById('loading');
+  let tower = null;
+  createUnityInstance(canvas, {
+    dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+    frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    devicePixelRatio: Math.min(devicePixelRatio, 2),
+    autoSyncPersistentDataPath: true,   // Unity's newer way of keeping its own small files; without it the loader warns
+  }, part => { document.getElementById('bar').style.transform = `scaleX(${part})`; })
+    .then(made => { tower = made; loading.hidden = true; document.getElementById('reset').hidden = false; })
+    .catch(why => { document.getElementById('note').textContent = 'The tower could not load. Open it with start.command.'; document.getElementById('track').hidden = true; console.error(why); });
+
+  // Wheel steps go to the tower as a zoom factor and the spot to hold still (-1 to 1 across the window). Browsers disagree on wheel units,
+  // so that is sorted out here; ctrlKey marks a trackpad pinch.
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const px = e.deltaY * (e.deltaMode === 1 ? 16 : 1);   // a mouse that reports lines, not pixels
+    tower?.SendMessage('Crowd Tower', 'Wheel', `${Math.exp(-px * (e.ctrlKey ? 0.01 : 0.001))} ${e.clientX / innerWidth * 2 - 1} ${1 - e.clientY / innerHeight * 2}`);
+  }, { passive: false });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());   // right-drag slides the view
+  // Reset flies the view back to where the page opened; the keys go back to the tower afterwards
+  const reset = document.getElementById('reset');
+  reset.addEventListener('click', () => { tower?.SendMessage('Crowd Tower', 'Home'); canvas.focus(); });
+  // The tower keeps Tab, Enter and the space bar to itself, so the page hands the keyboard focus between the tower and Reset, and presses
+  // Reset, by hand. (R does the same from anywhere.)
+  addEventListener('keydown', e => {
+    if (reset.hidden || reset.disabled) return;
+    if (e.key === 'Tab') { (document.activeElement === reset ? canvas : reset).focus(); e.preventDefault(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === reset) { reset.click(); e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
+  // Wall mode (add ?wall to the address): the page as a picture on a wall screen. The tower does the drifting and turning; the page hides
+  // the pointer and asks the screen to stay awake, which the browser grants only on https or localhost.
+  if (new URLSearchParams(location.search).has('wall')) {
+    document.documentElement.classList.add('wall');
+    const awake = () => document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').catch(() => {});
+    awake(); document.addEventListener('visibilitychange', awake);
+  }
+</script>
+</body>
+</html>

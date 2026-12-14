@@ -1,0 +1,18 @@
+# Unity's own working folders and the built page
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/Build/
+/obj/
+*.csproj
+*.sln
+*.slnx
+# the Rocketbox originals (900 MB, fetched once) and what tools/ makes from them and from the browser version
+/source-assets/
+/Assets/Resources/People/*.bytes
+/Assets/Resources/People/*.png
+/Assets/Resources/World/geometry.bytes
+.verify/
+# the editor settings Unity writes for VS Code
+/.vscode/
